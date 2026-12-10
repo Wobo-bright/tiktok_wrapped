@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
 
+const SONGS = [
+  { id: 'amapiano', label: 'Egyptian Amapiano', file: '/songs/artbybigvee-egytian-amapiano-427026.mp3' },
+  { id: 'hiphop',   label: 'Hip-Hop Beat',      file: '/songs/bombinsound-hip-hop-hip-hop-beat-547254.mp3' },
+  { id: 'techno',   label: 'Techno',             file: '/songs/monume-techno-519209.mp3' },
+  { id: 'lofi',     label: 'Chill Lo-Fi',        file: '/songs/zephiramusic-chill-lofi-585360.mp3' },
+]
+
 const INVALID_EXTENSION_MESSAGE = "Please upload the JSON file from TikTok's data export."
 const INVALID_JSON_MESSAGE = "This doesn't look like a valid JSON file. Make sure you selected the JSON format when requesting your TikTok data."
 const NO_HISTORY_MESSAGE = "We couldn't find a watch history in that export. Make sure you selected the JSON format from TikTok's data export."
@@ -404,6 +411,94 @@ function formatDuration(ms) {
   return `${m}m`
 }
 
+function MusicPlayer({ beat }) {
+  const audioRef = useRef(null)
+  const [selected, setSelected] = useState(SONGS[0].id)
+  const [on, setOn] = useState(true)
+  const [open, setOpen] = useState(false)
+
+  // sync beat pulses with a subtle volume swell when scene changes
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio || !on) return
+    audio.volume = 0.18
+    const ramp = setInterval(() => {
+      if (audio.volume < 0.32) audio.volume = Math.min(0.32, audio.volume + 0.02)
+      else clearInterval(ramp)
+    }, 40)
+    return () => clearInterval(ramp)
+  }, [beat, on])
+
+  // swap track when selection changes
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    const song = SONGS.find((s) => s.id === selected)
+    if (!song) return
+    const wasPlaying = !audio.paused
+    audio.src = song.file
+    audio.load()
+    if (wasPlaying || on) { audio.play().catch(() => {}) }
+  }, [selected])
+
+  // play / pause
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (on) {
+      if (!audio.src) {
+        const song = SONGS.find((s) => s.id === selected)
+        audio.src = song.file
+        audio.load()
+      }
+      audio.play().catch(() => {})
+    } else {
+      audio.pause()
+    }
+  }, [on])
+
+  const currentLabel = SONGS.find((s) => s.id === selected)?.label ?? ''
+
+  return (
+    <div className="music-player">
+      <audio ref={audioRef} loop preload="none" />
+      <button
+        type="button"
+        className={`music-toggle ${on ? 'is-playing' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Music controls"
+      >
+        <span className="music-bars" aria-hidden="true">
+          <span /><span /><span /><span />
+        </span>
+        <span className="music-label">{on ? currentLabel : 'Music off'}</span>
+      </button>
+      {open && (
+        <div className="music-menu">
+          <button
+            type="button"
+            className={`music-option ${!on ? 'is-selected' : ''}`}
+            onClick={() => { setOn(false); setOpen(false) }}
+          >
+            Off
+          </button>
+          {SONGS.map((song) => (
+            <button
+              key={song.id}
+              type="button"
+              className={`music-option ${on && selected === song.id ? 'is-selected' : ''}`}
+              onClick={() => { setSelected(song.id); setOn(true); setOpen(false) }}
+            >
+              {song.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+
 function ClearButton({ onClick, subtle = false }) {
   return (
     <button type="button" className={`clear-button ${subtle ? 'clear-button-subtle' : ''}`} onClick={onClick}>
@@ -413,7 +508,7 @@ function ClearButton({ onClick, subtle = false }) {
   )
 }
 
-function TopBar({ onClear, progress = null }) {
+function TopBar({ onClear, progress = null, beat = 0 }) {
   return (
     <header className="top-bar">
       <BrandMark />
@@ -429,7 +524,10 @@ function TopBar({ onClear, progress = null }) {
       ) : (
         <div className="top-note"><PrivacyIcon /> browser-only</div>
       )}
-      <ClearButton onClick={onClear} subtle />
+      <div className="top-bar-right">
+        <MusicPlayer beat={beat} />
+        <ClearButton onClick={onClear} subtle />
+      </div>
     </header>
   )
 }
@@ -1003,7 +1101,7 @@ function StoryScreen({ stats, sceneIndex, onNext, onBack, onClear, parsedNote })
   return (
     <main className="screen story-screen">
       <Aurora />
-      <TopBar onClear={onClear} progress={sceneIndex} />
+      <TopBar onClear={onClear} progress={sceneIndex} beat={sceneIndex} />
       <div className="story-layout">
         <div className="story-side-note"><span>SCROLL<br />MEMORY<br />NO. {String(sceneIndex + 1).padStart(2, '0')}</span></div>
         <section className="story-stage" aria-live="polite">
